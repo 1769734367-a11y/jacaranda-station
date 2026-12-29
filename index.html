@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蓝花楹车站 · 微缩景观</title>
+<style>
+  :root{
+    --ink:#3a3340; --muted:#6b6372; --paper:#f3eee7;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:100%;height:100%;overflow:hidden;background:#e8e2da;font-family:"Ma Shan Zheng","Microsoft YaHei",serif;}
+  #app{position:fixed;inset:0;}
+  canvas{display:block;}
+  .poem{position:fixed;left:26px;top:28px;z-index:10;color:var(--ink);pointer-events:none;max-width:240px;}
+  .poem h1{font-size:26px;letter-spacing:3px;font-weight:600;}
+  .poem p{margin-top:10px;font-size:14px;line-height:1.9;color:var(--muted);letter-spacing:1px;}
+  .panel{position:fixed;left:26px;bottom:26px;z-index:10;display:flex;gap:10px;}
+  .panel button{appearance:none;border:1px solid rgba(58,51,64,.25);background:rgba(255,255,255,.55);color:var(--ink);font-size:13px;letter-spacing:1px;padding:8px 14px;border-radius:18px;cursor:pointer;backdrop-filter:blur(6px);font-family:inherit;transition:all .2s;}
+  .panel button.active{background:var(--ink);color:var(--paper);border-color:var(--ink);}
+  .panel button:hover{transform:translateY(-1px);}
+  .hint{position:fixed;right:24px;bottom:26px;z-index:10;font-size:12px;color:var(--muted);letter-spacing:1px;}
+  .poster-bar{position:fixed;right:24px;top:24px;z-index:10;display:none;gap:10px;}
+  .poster-bar button{appearance:none;border:1px solid rgba(58,51,64,.25);background:rgba(255,255,255,.6);color:var(--ink);font-size:13px;padding:7px 13px;border-radius:16px;cursor:pointer;font-family:inherit;backdrop-filter:blur(6px);}
+  #toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);z-index:11;background:rgba(58,51,64,.85);color:#f3eee7;padding:9px 18px;border-radius:16px;font-size:13px;letter-spacing:1px;opacity:0;transition:opacity .3s;}
+  #vignette{position:fixed;inset:0;z-index:5;pointer-events:none;box-shadow:inset 0 0 180px rgba(60,48,70,.35);}
+  .ticket-entry{position:fixed;right:24px;bottom:26px;z-index:10;appearance:none;cursor:pointer;border:1px solid rgba(58,51,64,.25);background:rgba(255,255,255,.55);color:var(--ink);font-size:13px;letter-spacing:1px;padding:8px 15px;border-radius:18px;font-family:inherit;backdrop-filter:blur(6px);}
+  .ticket-overlay{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;flex-direction:column;gap:22px;background:rgba(42,36,54,.45);backdrop-filter:blur(5px);}
+  .ticket-overlay.show{display:flex;}
+  .envelope{width:min(300px,86vw);aspect-ratio:300/200;position:relative;perspective:900px;}
+  .env-body{position:absolute;inset:0;background:#e8d9c2;border-radius:12px;box-shadow:0 20px 45px rgba(30,24,40,.35);}
+  .env-flap{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:top center;transition:transform .7s cubic-bezier(.2,.7,.3,1);z-index:3;}
+  .env-flap::before{content:'';position:absolute;inset:0;background:#d9c6a8;clip-path:polygon(0 0,100% 0,50% 100%);border-radius:12px 12px 0 0;}
+  .envelope.open .env-flap{transform:rotateX(180deg);}
+  .ticket{position:absolute;left:6%;top:9%;width:88%;height:75%;background:#fbf6ec;border-radius:10px;box-shadow:0 8px 22px rgba(30,24,40,.2);transform:translateY(46px);transition:transform .8s cubic-bezier(.2,.7,.3,1) .35s;display:flex;overflow:hidden;z-index:2;}
+  .envelope.open .ticket{transform:translateY(-14px);}
+  .ticket-main{flex:1;padding:18px 16px;display:flex;flex-direction:column;gap:8px;}
+  .ticket-title{font-size:22px;letter-spacing:3px;color:var(--ink);}
+  .ticket-sub{font-size:11px;letter-spacing:2px;color:var(--muted);}
+  .ticket-meta{margin-top:auto;font-size:12px;color:var(--muted);letter-spacing:1px;}
+  .ticket-stub{width:62px;border-left:2px dashed #c9bfae;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;color:var(--muted);letter-spacing:1px;background:#f3ecdd;transform-origin:left center;user-select:none;touch-action:none;cursor:grab;}
+  .ticket-stub.drag{cursor:grabbing;}
+  .petals-in{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4;}
+  .petal-bit{position:absolute;top:-14px;width:10px;height:7px;border-radius:60% 0 60% 0;opacity:.9;}
+  .ticket-close{appearance:none;cursor:pointer;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.18);color:#f3eee7;font-size:13px;letter-spacing:1px;padding:9px 18px;border-radius:18px;font-family:inherit;}
+  html,body{touch-action:manipulation;}
+  @media (max-width:640px){
+    .poem{left:14px;top:14px;max-width:160px;}
+    .poem h1{font-size:18px;letter-spacing:2px;}
+    .poem p{margin-top:6px;font-size:11.5px;line-height:1.7;color:var(--muted);}
+    .panel{left:14px;bottom:14px;gap:7px;}
+    .panel button{padding:7px 10px;font-size:12px;border-radius:15px;}
+    .hint{display:none;}
+    .poster-bar{right:14px;top:14px;flex-wrap:wrap;max-width:60vw;}
+    .poster-bar button{font-size:12px;padding:6px 10px;}
+    .ticket-entry{left:14px;right:auto;bottom:64px;font-size:12px;padding:7px 12px;}
+    .ticket-main{padding:14px 12px;gap:6px;}
+    .ticket-title{font-size:18px;letter-spacing:2px;}
+    .ticket-sub{font-size:10px;}
+    .ticket-meta{font-size:11px;}
+    .ticket-stub{width:22%;font-size:10px;}
+    #toast{font-size:12px;padding:8px 14px;bottom:70px;}
+  }
+</style>
+<script type="importmap">
+{
+  "imports":{
+    "three":"https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/":"https://fastly.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div class="poem">
+  <h1>蓝花楹车站</h1>
+  <p>花瓣落进午后，<br>巴士晚点，风也很慢。<br>这座小城，把春天停在站牌下。</p>
+</div>
+<div class="panel">
+  <button data-sky="day" class="active">晴日</button>
+  <button data-sky="dusk">晚霞</button>
+  <button data-sky="night">花夜</button>
+</div>
+<div class="poster-bar" id="posterBar">
+  <button id="prevPoster">上一幅</button>
+  <button id="nextPoster">下一幅</button>
+  <button id="backView">返回原视角</button>
+</div>
+<div class="hint">拖拽旋转 · 滚轮缩放 · 点树冠落瓣 · 点海报走近</div>
+<button id="ticketEntry" class="ticket-entry">领取车票</button>
+<div id="toast"></div>
+<div id="vignette"></div>
+
+<div class="ticket-overlay" id="ticketOverlay">
+  <div class="envelope" id="envelope">
+    <div class="env-body"></div>
+    <div class="env-flap" id="envFlap"></div>
+    <div class="ticket" id="ticket">
+      <div class="ticket-main">
+        <div class="ticket-title">蓝花楹车站</div>
+        <div class="ticket-sub">JACARANDA · 春日车票</div>
+        <div class="ticket-meta">No. 0418　往 黄昏方向</div>
+      </div>
+      <div class="ticket-stub" id="ticketStub">副券<br>撕下</div>
+    </div>
+    <div class="petals-in" id="petalsIn"></div>
+  </div>
+  <button class="ticket-close" id="ticketClose">收起车票</button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const _aspect = innerWidth/innerHeight;
+const _fov = _aspect<1 ? 60 : 40;
+const camera = new THREE.PerspectiveCamera(_fov, _aspect, .1, 100);
+const HOME_POS = _aspect<1 ? new THREE.Vector3(0,6.2,22) : new THREE.Vector3(0,6.2,16.5);
+const HOME_LOOK = new THREE.Vector3(0, 1.6, 0);
+camera.position.copy(HOME_POS);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(HOME_LOOK);
+controls.enableDamping = true;
+controls.dampingFactor = .06;
+controls.minDistance = 6; controls.maxDistance = 30;
+controls.maxPolarAngle = Math.PI * .49;
+
+const M = {
+  baseSide: new THREE.MeshStandardMaterial({color:0x8a7a66, roughness:.9}),
+  baseTop:  new THREE.MeshStandardMaterial({color:0xcfc8bb, roughness:.95}),
+  road:     new THREE.MeshStandardMaterial({color:0x3c4350, roughness:.95}),
+  curb:     new THREE.MeshStandardMaterial({color:0xb9b2a6, roughness:.9}),
+  trunk:    new THREE.MeshStandardMaterial({color:0x4a382a, roughness:.95}),
+  shelter:  new THREE.MeshStandardMaterial({color:0xece5d8, roughness:.8}),
+  shelterRoof: new THREE.MeshStandardMaterial({color:0xc9c2d6, roughness:.7}),
+  bus:      new THREE.MeshStandardMaterial({color:0xb7a6cf, roughness:.55}),
+  busRoof:  new THREE.MeshStandardMaterial({color:0x9d88bd, roughness:.6}),
+  glass:    new THREE.MeshStandardMaterial({color:0x9db8c9, roughness:.2, metalness:.1, transparent:true, opacity:.72}),
+  seat:     new THREE.MeshStandardMaterial({color:0xd8b46a, roughness:.8}),
+  tire:     new THREE.MeshStandardMaterial({color:0x26221f, roughness:.9}),
+  rim:      new THREE.MeshStandardMaterial({color:0xc9c2b6, roughness:.4, metalness:.3}),
+  rail:     new THREE.MeshStandardMaterial({color:0xd9c68a, roughness:.4, metalness:.5}),
+};
+
+const SKY = {
+  day:{  bg:0xe8e2da, hemi:.95, hemiSky:0xfff6ec, hemiGround:0xb9b2a6, sun:1.0, sunColor:0xfff2dd, sunPos:[6,10,4], lamp:0, busLight:0 },
+  dusk:{ bg:0xe6c9c4, hemi:.5,  hemiSky:0xf3c9c2, hemiGround:0x8a7f86, sun:.7,  sunColor:0xffb9a6, sunPos:[-5,6,3],  lamp:0, busLight:0 },
+  night:{bg:0x2a2740, hemi:.28, hemiSky:0x5a5480, hemiGround:0x2b2733, sun:.3,  sunColor:0x9fb0ff, sunPos:[3,8,-3], lamp:1, busLight:1 },
+};
+const initSky = new URLSearchParams(location.search).get('sky') || 'day';
+let cur = Object.assign({}, SKY[initSky]);
+let target = SKY[initSky];
+
+const hemi = new THREE.HemisphereLight(0xfff6ec, 0xb9b2a6, .95);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2dd, 1.0);
+sun.position.set(6,10,4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-12; sun.shadow.camera.right=12;
+sun.shadow.camera.top=12;  sun.shadow.camera.bottom=-12;
+scene.add(sun);
+
+const busLight = new THREE.PointLight(0xffc98a, 0, 6, 2);
+scene.add(busLight);
+const lampLight = new THREE.PointLight(0xffd9a0, 0, 9, 2);
+scene.add(lampLight);
+
+function applySky(t){
+  scene.background = new THREE.Color(t.bg);
+  hemi.intensity = t.hemi;
+  hemi.color.setHex(t.hemiSky); hemi.groundColor.setHex(t.hemiGround);
+  sun.intensity = t.sun; sun.color.setHex(t.sunColor); sun.position.set(...t.sunPos);
+  busLight.intensity = t.busLight * 1.4;
+  lampLight.intensity = t.lamp * 1.2;
+}
+applySky(cur);
+
+function box(w,h,d,mat,x,y,z,parent=scene){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true;
+  parent.add(m); return m;
+}
+function cyl(rt,rb,h,mat,x,y,z,seg=12,parent=scene){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg), mat);
+  m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true;
+  parent.add(m); return m;
+}
+
+const base = new THREE.Group(); scene.add(base);
+box(17,.5,11, M.baseSide, 0,-.25,0, base);
+box(16.6,.12,10.6, M.baseTop, 0,.06,0, base);
+box(16.6,.1,2.6, M.road, 0,.05,3.4, base);
+box(16.6,.16,.35, M.curb, 0,.08,2.05, base);
+box(1.2,.04,.5, new THREE.MeshStandardMaterial({color:0x55504a,roughness:.9}), -5,.08,3.4, base);
+const lineMat = new THREE.MeshStandardMaterial({color:0xe8e2d6,roughness:.9});
+for(let i=-2;i<=2;i++) box(.08,.02,1.4, lineMat, i*3.2,.11,3.4, base);
+
+const grateMat = new THREE.MeshStandardMaterial({color:0x7d7264,roughness:.9});
+function treePit(x,z){
+  box(1.6,.06,1.6, grateMat, x,.09,z, base);
+  for(let i=-1;i<=1;i++){ box(1.5,.02,.08, M.baseSide, x,.13,z+i*.5, base); }
+}
+treePit(-6,-3.2); treePit(0,-3.6); treePit(6,-3.2);
+
+function makePosterTexture(title, accent){
+  const c = document.createElement('canvas'); c.width=256; c.height=384;
+  const g = c.getContext('2d');
+  g.fillStyle='#ece5d8'; g.fillRect(0,0,256,384);
+  g.fillStyle=accent; g.globalAlpha=.18; g.fillRect(24,24,208,336); g.globalAlpha=1;
+  const blooms=['#b9a7e0','#8f93d6','#a89bb8','#d3b8d9'];
+  for(let i=0;i<14;i++){
+    const bx=40+Math.random()*176, by=60+Math.random()*250, r=10+Math.random()*18;
+    g.fillStyle=blooms[i%4]; g.globalAlpha=.85;
+    g.beginPath(); g.arc(bx,by,r,0,Math.PI*2); g.fill();
+  }
+  g.globalAlpha=1; g.fillStyle='#3a3340';
+  g.font='26px "Ma Shan Zheng", serif'; g.textAlign='center';
+  [...title].forEach((ch,i)=>g.fillText(ch,128,120+i*34));
+  g.fillStyle=accent; g.font='14px serif'; g.fillText('JACARANDA',128,340);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const posterTex = [
+  makePosterTexture('蓝花楹下','#8f93d6'),
+  makePosterTexture('春日车站','#b9a7e0'),
+  makePosterTexture('开往黄昏','#d3b8d9'),
+];
+const posterMat = new THREE.MeshStandardMaterial({map:posterTex[0], roughness:.8});
+
+const shelter = new THREE.Group(); scene.add(shelter);
+const SX=-4.5, SZ=-1.4;
+box(3.6,.16,1.9, M.shelterRoof, SX,2.6,SZ, shelter);
+[[-1.7,-.85],[1.7,-.85],[-1.7,.85],[1.7,.85]].forEach(([dx,dz])=>{
+  cyl(.05,.05,2.5, M.shelter, SX+dx,1.25,SZ+dz, 8, shelter);
+});
+const poster = new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.9), posterMat);
+poster.position.set(SX,1.45,SZ-.85); poster.rotation.y=0;
+poster.castShadow=true; shelter.add(poster);
+poster.userData.kind='poster';
+box(2.2,.12,.5, new THREE.MeshStandardMaterial({color:0xb08a5e,roughness:.85}), SX,.5,SZ+.35, shelter);
+box(2.2,.1,.12, new THREE.MeshStandardMaterial({color:0xb08a5e,roughness:.85}), SX,.95,SZ+.12, shelter);
+for(let i=0;i<4;i++){ box(2.2,.06,.06, M.trunk, SX,.56,SZ+.2+i*.12, shelter); }
+box(.5,.04,.36, new THREE.MeshStandardMaterial({color:0x8f93d6,roughness:.8}), SX-.6,.58,SZ+.35, shelter);
+box(.5,.04,.36, new THREE.MeshStandardMaterial({color:0xd3b8d9,roughness:.8}), SX-.55,.62,SZ+.32, shelter);
+const wrap = new THREE.Mesh(new THREE.ConeGeometry(.22,.4,8), new THREE.MeshStandardMaterial({color:0xe8d9c2,roughness:.8}));
+wrap.position.set(SX+.7,.78,SZ+.35); wrap.castShadow=true; shelter.add(wrap);
+
+const petalGeo = new THREE.CircleGeometry(.12,5);
+petalGeo.scale(1,.62,1);
+const bus = new THREE.Group(); scene.add(bus);
+const BX=4.2, BZ=.2;
+box(4.4,1.5,1.8, M.bus, BX,1.05,BZ, bus);
+box(4.2,.25,1.7, M.busRoof, BX,1.9,BZ, bus);
+for(let i=0;i<5;i++){ box(.62,.7,.06, M.glass, BX-1.6+i*.8,1.2,BZ+.91, bus); }
+box(.5,1.3,.06, M.glass, BX+1.9,1.0,BZ+.91, bus);
+cyl(.03,.03,.5, M.tire, BX-2.1,1.5,BZ+.95, 6, bus);
+for(let i=0;i<4;i++){ box(.4,.4,.5, M.seat, BX-1.4+i*.8,.95,BZ, bus); }
+[[BX-1.6,BZ-.9],[BX-1.6,BZ+.9],[BX+1.6,BZ-.9],[BX+1.6,BZ+.9]].forEach(([x,z])=>{
+  const t = cyl(.42,.42,.3, M.tire, x, .42, z, 18, bus);
+  t.rotation.x = Math.PI/2;
+  const r = cyl(.2,.2,.32, M.rim, x,.42,z, 12, bus); r.rotation.x = Math.PI/2;
+});
+box(4.2,.06,.06, M.rail, BX,2.35,BZ+.8, bus);
+box(4.2,.06,.06, M.rail, BX,2.35,BZ-.8, bus);
+for(let i=0;i<7;i++){ cyl(.03,.03,.5, M.rail, BX-1.9+i*.63,2.15,BZ+.8, 6, bus); cyl(.03,.03,.5, M.rail, BX-1.9+i*.63,2.15,BZ-.8, 6, bus); }
+const bouquetMat = new THREE.MeshStandardMaterial({color:0xb9a7e0, roughness:.7});
+const orchidMat  = new THREE.MeshStandardMaterial({color:0xdfe6f2, roughness:.7, side:THREE.DoubleSide});
+const leafMat    = new THREE.MeshStandardMaterial({color:0x7a9b6e, roughness:.8, side:THREE.DoubleSide});
+const leafGeo = new THREE.CircleGeometry(.09,4);
+leafGeo.scale(1,.45,1);
+for(let i=0;i<5;i++){
+  const bx=BX-1.6+i*.8, bz=BZ+.8;
+  const cl = new THREE.Mesh(new THREE.SphereGeometry(.16,8,6), bouquetMat);
+  cl.position.set(bx,2.45,bz); cl.castShadow=true; bus.add(cl);
+  const cl2= new THREE.Mesh(new THREE.SphereGeometry(.11,8,6), bouquetMat);
+  cl2.position.set(bx+.12,2.4,bz); cl2.castShadow=true; bus.add(cl2);
+  for(let k=0;k<2;k++){
+    const lf = new THREE.Mesh(leafGeo, leafMat);
+    lf.position.set(bx+(k?-.12:.12), 2.34, bz+.04);
+    lf.rotation.set(Math.PI/2, 0, (k?-.6:.6)+i*.3); bus.add(lf);
+  }
+  for(let k=0;k<3;k++){
+    const o = new THREE.Mesh(petalGeo, orchidMat);
+    o.position.set(bx+(k-1)*.08, 2.28-k*.06, bz+.05);
+    o.rotation.set(Math.PI/2, 0, k*.6); bus.add(o);
+  }
+}
+busLight.position.set(BX,1.2,BZ);
+
+const v=(x,y,z)=>new THREE.Vector3(x,y,z);
+
+const trees = new THREE.Group(); scene.add(trees);
+const bloomSpots = [];
+const petalMat = new THREE.MeshStandardMaterial({roughness:.7, side:THREE.DoubleSide});
+const BLOOM_COLORS = [0xb9a7e0,0x8f93d6,0xa89bb8,0xd3b8d9];
+
+function branch(points, r){
+  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 6, r, 7), M.trunk);
+  m.castShadow=true; trees.add(m); return m;
+}
+
+function buildTree(x,z,scale,lean){
+  const g = new THREE.Group(); g.position.set(x,0,z); g.userData.kind='tree';
+  branch([v(0,0,0), v(lean*.2,1.6,0), v(lean*.5,3.0,.05)], .16*scale);
+  const ends=[];
+  for(let i=0;i<7;i++){
+    const a = -Math.PI*.85 + i*Math.PI*.28;
+    const sx=lean*.3, sy=1.8, sz=0;
+    const ex=Math.cos(a)*1.3*scale, ey=3.2+Math.sin(i*1.7)*.4, ez=Math.sin(a)*.9*scale;
+    branch([v(sx,sy,sz), v(sx+ex*.5,2.6,sz+ez*.5), v(ex,ey,ez)], .06*scale);
+    branch([v(ex*.6,ey*.8,ez*.6), v(ex,ey,ez)], .03*scale);
+    ends.push(v(ex,ey,ez));
+  }
+  trees.add(g);
+  const crown = v(lean*.5, 3.7, 0);
+  const n = Math.round(280*scale);
+  for(let i=0;i<n;i++){
+    const r = Math.pow(Math.random(),.5)*1.7*scale;
+    const th = Math.random()*Math.PI*2;
+    const ph = Math.acos(2*Math.random()-1);
+    const px = crown.x + r*Math.sin(ph)*Math.cos(th);
+    const py = crown.y + r*Math.cos(ph)*.7;
+    const pz = crown.z + r*Math.sin(ph)*Math.sin(th)*.8;
+    bloomSpots.push(new THREE.Vector3(x+px,py,z+pz));
+  }
+  g.userData.crown = crown.clone().add(v(x,0,z));
+  return g;
+}
+buildTree(-6,-3.2,1.05,-.2);
+buildTree(0,-3.6,1.15,.1);
+buildTree(6,-3.2,1.0,.25);
+
+const bloomMesh = new THREE.InstancedMesh(petalGeo, petalMat, bloomSpots.length);
+bloomSpots.forEach((p,i)=>{
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI));
+  m.compose(p, q, new THREE.Vector3(1,1,1));
+  bloomMesh.setMatrixAt(i,m);
+  bloomMesh.setColorAt(i, new THREE.Color(BLOOM_COLORS[i%4]));
+});
+bloomMesh.castShadow=true; scene.add(bloomMesh);
+bloomMesh.instanceColor.needsUpdate=true;
+
+const fallenMat = new THREE.MeshStandardMaterial({roughness:.8, side:THREE.DoubleSide});
+const fallenCount = 130;
+const fallen = new THREE.InstancedMesh(petalGeo, fallenMat, fallenCount);
+const fallenData = [];
+for(let i=0;i<fallenCount;i++){
+  const nearTree = Math.random()<.6;
+  const tx = [-6,0,6][Math.floor(Math.random()*3)];
+  const x = nearTree? tx+(Math.random()-.5)*2.2 : (Math.random()-.5)*15;
+  const z = nearTree? -3.2+(Math.random()-.5)*1.6 : 2.0+Math.random()*1.6;
+  fallenData.push({x,z, ry:Math.random()*Math.PI, rz:Math.random()*Math.PI});
+  const m=new THREE.Matrix4();
+  m.compose(v(x,.1,z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI/2,0,Math.random()*Math.PI)), new THREE.Vector3(1,1,1));
+  fallen.setMatrixAt(i,m);
+  fallen.setColorAt(i, new THREE.Color(BLOOM_COLORS[i%4]));
+}
+fallen.receiveShadow=true; scene.add(fallen);
+fallen.instanceColor.needsUpdate=true;
+
+const AIR=60;
+const air = new THREE.InstancedMesh(petalGeo, petalMat, AIR);
+const airData=[];
+for(let i=0;i<AIR;i++){
+  airData.push({
+    x:(Math.random()-.5)*14, y:2+Math.random()*3, z:(Math.random()-.5)*7,
+    vy:.15+Math.random()*.2, sway:Math.random()*Math.PI*2, sp:.4+Math.random()*.6,
+    rz:Math.random()*Math.PI
+  });
+  air.setColorAt(i, new THREE.Color(BLOOM_COLORS[i%4]));
+}
+air.instanceColor.needsUpdate=true;
+scene.add(air);
+
+const bg = new THREE.Group(); scene.add(bg);
+const hillMat = new THREE.MeshStandardMaterial({color:0xd8d2e0, roughness:1, transparent:true, opacity:.6});
+[[-7,1.6,-7,3.4], [0,2.0,-7.4,4.2], [7,1.5,-7,3.2]].forEach(([x,h,z,r])=>{
+  const s = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 12, 0, Math.PI*2, 0, Math.PI/2), hillMat);
+  s.scale.y=.5; s.position.set(x,0,z); bg.add(s);
+});
+const cityMat = new THREE.MeshStandardMaterial({color:0xb9b2c6, roughness:1, transparent:true, opacity:.55});
+for(let i=0;i<9;i++){
+  const w=.8+Math.random()*.8, h=.8+Math.random()*1.6;
+  box(w,h,.5, cityMat, -8+i*2.0, h/2, -6.4, bg);
+}
+const veil = new THREE.Mesh(new THREE.PlaneGeometry(30,12),
+  new THREE.MeshStandardMaterial({color:0xe8e2da, transparent:true, opacity:.35, side:THREE.DoubleSide}));
+veil.position.set(0,4,-8); bg.add(veil);
+
+const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,3.2,8), M.trunk);
+lampPole.position.set(-1.8,1.6,-2.0); lampPole.castShadow=true; scene.add(lampPole);
+const lampHead = new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),
+  new THREE.MeshStandardMaterial({color:0xffe6b0, emissive:0xffc98a, emissiveIntensity:.15}));
+lampHead.position.set(-1.8,3.2,-2.0); scene.add(lampHead);
+lampLight.position.set(-1.8,3.0,-2.0);
+
+document.querySelectorAll('.panel button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.panel button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    target = SKY[btn.dataset.sky];
+  });
+});
+document.querySelectorAll('.panel button').forEach(b=>{ b.classList.toggle('active', b.dataset.sky===initSky); });
+
+let camGoal = HOME_POS.clone(), lookGoal = HOME_LOOK.clone();
+function flyTo(pos, look){ camGoal.copy(pos); lookGoal.copy(look); }
+
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let posterMode = false, posterIdx = 0;
+const posterBar = document.getElementById('posterBar');
+const toast = document.getElementById('toast');
+let toastTimer;
+function say(msg){ toast.textContent=msg; toast.style.opacity=1; clearTimeout(toastTimer); toastTimer=setTimeout(()=>toast.style.opacity=0,1800); }
+
+let autoTimer=null;
+function startAuto(){ stopAuto(); autoTimer=setInterval(()=>{
+  posterIdx=(posterIdx+1)%posterTex.length; posterMat.map=posterTex[posterIdx]; posterMat.needsUpdate=true;
+},6000); }
+function stopAuto(){ if(autoTimer){clearInterval(autoTimer); autoTimer=null;} }
+function applyPoster(){ posterMat.map=posterTex[posterIdx]; posterMat.needsUpdate=true; }
+
+function onPick(e){
+  mouse.x = (e.clientX/innerWidth)*2-1;
+  mouse.y = -(e.clientY/innerHeight)*2+1;
+  ray.setFromCamera(mouse, camera);
+  const hp = ray.intersectObject(poster);
+  if(hp.length){
+    posterMode = true; posterBar.style.display='flex';
+    stopAuto();
+    flyTo(v(SX+1.4,1.7,SZ+2.4), v(SX,1.45,SZ-.85));
+    say('走近候车亭 · 可翻阅海报');
+    return;
+  }
+  const hb = ray.intersectObject(bloomMesh);
+  if(hb.length){
+    const i = hb[0].instanceId;
+    const p = bloomSpots[i];
+    shower(p);
+    say('一阵花瓣落了下来');
+    return;
+  }
+}
+renderer.domElement.addEventListener('pointerdown', onPick);
+
+function shower(center){
+  let n=0;
+  airData.forEach((p,i)=>{
+    if(n<14 && Math.random()<.5){
+      p.x=center.x+(Math.random()-.5)*1.4; p.y=center.y+Math.random(); p.z=center.z+(Math.random()-.5)*1.4;
+      p.vy=.35+Math.random()*.3; n++;
+    }
+  });
+}
+
+document.getElementById('nextPoster').onclick=()=>{ posterIdx=(posterIdx+1)%posterTex.length; applyPoster(); startAuto(); };
+document.getElementById('prevPoster').onclick=()=>{ posterIdx=(posterIdx-1+posterTex.length)%posterTex.length; applyPoster(); startAuto(); };
+document.getElementById('backView').onclick=()=>{ posterMode=false; posterBar.style.display='none'; flyTo(HOME_POS,HOME_LOOK); startAuto(); };
+startAuto();
+
+const overlay=document.getElementById('ticketOverlay');
+const envelope=document.getElementById('envelope');
+const stub=document.getElementById('ticketStub');
+let torn=false, dragStart=null;
+function dropPetals(container){
+  const colors=['#b9a7e0','#8f93d6','#a89bb8','#d3b8d9'];
+  for(let i=0;i<6;i++){
+    const p=document.createElement('div'); p.className='petal-bit';
+    p.style.background=colors[i%4];
+    p.style.left=(20+Math.random()*210)+'px';
+    p.style.transition=`transform ${1.6+Math.random()*1}s ease-in ${.5+Math.random()*.5}s, opacity 1.6s ease-in .6s`;
+    container.appendChild(p);
+    requestAnimationFrame(()=>{ p.style.transform=`translateY(${150+Math.random()*30}px) rotate(${Math.random()*360}deg)`; p.style.opacity='0'; });
+  }
+}
+document.getElementById('ticketEntry').onclick=()=>{
+  overlay.classList.add('show');
+  envelope.classList.remove('open');
+  stub.style.transform=''; stub.style.opacity='1'; torn=false; dragStart=null;
+  document.getElementById('petalsIn').innerHTML='';
+  setTimeout(()=>{ envelope.classList.add('open'); dropPetals(document.getElementById('petalsIn')); },220);
+};
+document.getElementById('ticketClose').onclick=()=>{ overlay.classList.remove('show'); };
+stub.addEventListener('pointerdown', e=>{
+  if(torn) return;
+  dragStart={x:e.clientX,y:e.clientY,dx:0,dy:0};
+  stub.setPointerCapture(e.pointerId); stub.classList.add('drag'); e.preventDefault();
+});
+stub.addEventListener('pointermove', e=>{
+  if(!dragStart||torn) return;
+  const dx=e.clientX-dragStart.x, dy=e.clientY-dragStart.y;
+  dragStart.dx=dx; dragStart.dy=dy;
+  const px=Math.max(dx,0)*.55;
+  const rot=Math.max(dx,0)*.22;
+  stub.style.transform=`translateX(${px}px) rotate(${rot}deg)`;
+});
+function endStub(){
+  if(!dragStart||torn) return;
+  const dx=dragStart.dx||0;
+  if(dx>70){ torn=true; stub.style.transform='translateX(120px) rotate(24deg)'; stub.style.opacity='0'; say('副券已撕下'); }
+  else { stub.style.transform=''; }
+  stub.classList.remove('drag'); dragStart=null;
+}
+stub.addEventListener('pointerup',endStub);
+stub.addEventListener('pointercancel',endStub);
+if(new URLSearchParams(location.search).get('ticket')==='1'){ setTimeout(()=>document.getElementById('ticketEntry').click(),100); }
+
+const clock = new THREE.Clock();
+function tick(){
+  const dt = Math.min(clock.getDelta(), .05);
+  for(const k in cur){ cur[k]+= (target[k]-cur[k])*Math.min(1,dt*3); }
+  applySky(cur);
+  lampHead.material.emissiveIntensity = .12 + cur.lamp*1.5;
+  camera.position.lerp(camGoal, Math.min(1,dt*3));
+  controls.target.lerp(lookGoal, Math.min(1,dt*3));
+  airData.forEach((p,i)=>{
+    p.y -= p.vy*dt; p.sway += p.sp*dt;
+    if(p.y<.12){ p.y=3+Math.random()*2; p.x=(Math.random()-.5)*14; p.z=(Math.random()-.5)*7; p.vy=.15+Math.random()*.2; }
+    const m=new THREE.Matrix4();
+    m.compose(v(p.x+Math.sin(p.sway)*.3, p.y, p.z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(p.sway,p.rz,p.sway)), v(1,1,1));
+    air.setMatrixAt(i,m);
+  });
+  air.instanceMatrix.needsUpdate=true;
+  controls.update();
+  renderer.render(scene,camera);
+  requestAnimationFrame(tick);
+}
+tick();
+
+addEventListener('resize', ()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.fov = innerWidth/innerHeight<1 ? 60 : 40;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+window.__stage = { scene, camera, controls, M, applySky, cur, target, SKY, busLight, lampLight, sun, hemi, shelter, bus, poster, posterTex, posterMat, trees, bloomMesh, air, airData, fallen, fallenData, bg };
+</script>
+</body>
+</html>
